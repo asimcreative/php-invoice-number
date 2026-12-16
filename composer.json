@@ -1,0 +1,72 @@
+{
+    "name": "asimcreative/php-invoice-number",
+    "description": "Framework-agnostic invoice and order number generator with formats like INV-{YYYY}-{SEQ:5}, Pakistan fiscal year support, periodic resets and a concurrency-safe PDO sequence store. Optional Laravel integration.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "invoice",
+        "invoice-number",
+        "order-number",
+        "sequence",
+        "numbering",
+        "fiscal-year",
+        "pakistan",
+        "pdo",
+        "laravel"
+    ],
+    "homepage": "https://github.com/asimcreative/php-invoice-number",
+    "authors": [
+        {
+            "name": "Muhammad Asim Saleem",
+            "homepage": "https://www.asimsaleem.dev",
+            "role": "Developer"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/asimcreative/php-invoice-number/issues",
+        "source": "https://github.com/asimcreative/php-invoice-number"
+    },
+    "require": {
+        "php": "^8.2"
+    },
+    "require-dev": {
+        "ext-pdo_sqlite": "*",
+        "orchestra/testbench": "^10.0 || ^11.0",
+        "phpunit/phpunit": "^11.0 || ^12.0"
+    },
+    "suggest": {
+        "ext-pdo": "Required for the PdoSequenceStore.",
+        "illuminate/support": "Enables the optional Laravel service provider, facade and migration (^12.0 || ^13.0)."
+    },
+    "conflict": {
+        "illuminate/support": "<12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "AsimCreative\\InvoiceNumber\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "AsimCreative\\InvoiceNumber\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "AsimCreative\\InvoiceNumber\\Laravel\\InvoiceNumberServiceProvider"
+            ],
+            "aliases": {
+                "InvoiceNumber": "AsimCreative\\InvoiceNumber\\Laravel\\Facades\\InvoiceNumber"
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
