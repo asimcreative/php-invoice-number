@@ -30,9 +30,12 @@ use Throwable;
  * value. Two callers can never receive the same number.
  *
  * The first number of a new period is created with an insert that ignores
- * duplicates (INSERT ... ON CONFLICT DO NOTHING, ON DUPLICATE KEY UPDATE or
- * INSERT OR IGNORE), so two processes racing to create the same row do not
- * fail either.
+ * duplicates (INSERT ... ON CONFLICT DO NOTHING on PostgreSQL, INSERT OR
+ * IGNORE on SQLite), so two processes racing to create the same row do not
+ * fail either. On MySQL/MariaDB the row is created or incremented with one
+ * INSERT ... ON DUPLICATE KEY UPDATE last_number = last_number + 1 and the
+ * value is always read back, because the affected-rows count of that
+ * statement changes meaning with PDO::MYSQL_ATTR_FOUND_ROWS.
  *
  * Transactions
  * ------------
@@ -192,7 +195,18 @@ final class PdoSequenceStore implements SequenceStore
             [$now, $series, $period],
         )->rowCount();
 
-        if ($updated === 0) {
+        if ($updated === 0 && $this->driver() === 'mysql') {
+            // One statement that creates the row or increments it, and the
+            // value is read back below. The affected-rows count of
+            // ON DUPLICATE KEY UPDATE is not used: with
+            // PDO::MYSQL_ATTR_FOUND_ROWS enabled it reports 1 for an existing
+            // row as well, which would hand out $start twice.
+            $this->execute(
+                "INSERT INTO {$this->table} (series, period, last_number, updated_at) VALUES (?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE last_number = last_number + 1, updated_at = ?",
+                [$series, $period, $start, $now, $now],
+            );
+        } elseif ($updated === 0) {
             if ($this->insertIfMissing($series, $period, $start, $now)) {
                 return $start;
             }
@@ -226,7 +240,6 @@ final class PdoSequenceStore implements SequenceStore
         $params = [$series, $period, $start, $now];
 
         $sql = match ($this->driver()) {
-            'mysql' => "INSERT INTO {$columns} ON DUPLICATE KEY UPDATE series = series",
             'pgsql' => "INSERT INTO {$columns} ON CONFLICT (series, period) DO NOTHING",
             'sqlite' => "INSERT OR IGNORE INTO {$columns}",
             default => null,
