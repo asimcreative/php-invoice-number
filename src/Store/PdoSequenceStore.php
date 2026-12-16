@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AsimCreative\InvoiceNumber\Store;
 
 use AsimCreative\InvoiceNumber\Exception\SequenceStoreException;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -57,10 +58,14 @@ final class PdoSequenceStore implements SequenceStore
         'sqlite' => [5, 6],
     ];
 
-    private readonly string $driver;
+    private ?string $driver = null;
 
+    /**
+     * @param  PDO|Closure(): PDO  $connection  A PDO instance, or a closure returning one. A closure
+     *                                          is called on every operation, so reconnects are picked up.
+     */
     public function __construct(
-        private readonly PDO $pdo,
+        private readonly PDO|Closure $connection,
         private readonly string $table = 'invoice_sequences',
         private readonly int $maxAttempts = 3,
     ) {
@@ -71,26 +76,26 @@ final class PdoSequenceStore implements SequenceStore
         if ($maxAttempts < 1) {
             throw new InvalidArgumentException('maxAttempts must be at least 1.');
         }
-
-        $this->driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     }
 
     public function next(string $series, string $period, int $start = 1): int
     {
-        if ($this->pdo->inTransaction()) {
+        $pdo = $this->pdo();
+
+        if ($pdo->inTransaction()) {
             return $this->wrap(fn (): int => $this->increment($series, $period, $start));
         }
 
         for ($attempt = 1; ; $attempt++) {
             try {
-                $this->pdo->beginTransaction();
+                $pdo->beginTransaction();
                 $value = $this->increment($series, $period, $start);
-                $this->pdo->commit();
+                $pdo->commit();
 
                 return $value;
             } catch (Throwable $e) {
-                if ($this->pdo->inTransaction()) {
-                    $this->pdo->rollBack();
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
                 }
 
                 if (! $e instanceof PDOException) {
@@ -138,7 +143,7 @@ final class PdoSequenceStore implements SequenceStore
      */
     public function createTable(): void
     {
-        $this->wrap(fn () => $this->pdo->exec(self::createTableSql($this->driver, $this->table)));
+        $this->wrap(fn () => $this->pdo()->exec(self::createTableSql($this->driver(), $this->table)));
     }
 
     /**
@@ -220,7 +225,7 @@ final class PdoSequenceStore implements SequenceStore
         $columns = "{$this->table} (series, period, last_number, updated_at) VALUES (?, ?, ?, ?)";
         $params = [$series, $period, $start, $now];
 
-        $sql = match ($this->driver) {
+        $sql = match ($this->driver()) {
             'mysql' => "INSERT INTO {$columns} ON DUPLICATE KEY UPDATE series = series",
             'pgsql' => "INSERT INTO {$columns} ON CONFLICT (series, period) DO NOTHING",
             'sqlite' => "INSERT OR IGNORE INTO {$columns}",
@@ -249,10 +254,10 @@ final class PdoSequenceStore implements SequenceStore
      */
     private function execute(string $sql, array $params): PDOStatement
     {
-        $statement = $this->pdo->prepare($sql);
+        $statement = $this->pdo()->prepare($sql);
 
         if ($statement === false || $statement->execute($params) === false) {
-            $info = $statement === false ? $this->pdo->errorInfo() : $statement->errorInfo();
+            $info = $statement === false ? $this->pdo()->errorInfo() : $statement->errorInfo();
             $exception = new PDOException((string) ($info[2] ?? 'Query failed.'));
             $exception->errorInfo = $info;
 
@@ -283,7 +288,27 @@ final class PdoSequenceStore implements SequenceStore
         $driverCode = (int) ($e->errorInfo[1] ?? 0);
 
         return in_array($sqlState, self::RETRYABLE_SQLSTATES, true)
-            || in_array($driverCode, self::RETRYABLE_DRIVER_CODES[$this->driver] ?? [], true);
+            || in_array($driverCode, self::RETRYABLE_DRIVER_CODES[$this->driver()] ?? [], true);
+    }
+
+    private function pdo(): PDO
+    {
+        if ($this->connection instanceof PDO) {
+            return $this->connection;
+        }
+
+        $pdo = ($this->connection)();
+
+        if (! $pdo instanceof PDO) {
+            throw new SequenceStoreException('The connection resolver must return a PDO instance.');
+        }
+
+        return $pdo;
+    }
+
+    private function driver(): string
+    {
+        return $this->driver ??= (string) $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
     }
 
     private function now(): string

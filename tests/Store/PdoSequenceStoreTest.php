@@ -170,6 +170,27 @@ final class PdoSequenceStoreTest extends SequenceStoreTestCase
         $this->assertSame('INV/2026-27/0001', $generator->next($series, at: new DateTimeImmutable('2026-07-01 09:00')));
     }
 
+    public function test_connection_can_be_resolved_lazily(): void
+    {
+        $calls = 0;
+        $store = new PdoSequenceStore(function () use (&$calls): PDO {
+            $calls++;
+
+            return $this->connect();
+        });
+
+        $this->assertSame(0, $calls, 'Constructing the store must not open a connection.');
+        $this->assertSame(1, $store->next('invoice', 'all'));
+        $this->assertGreaterThan(0, $calls);
+    }
+
+    public function test_resolver_must_return_a_pdo_instance(): void
+    {
+        $this->expectException(SequenceStoreException::class);
+
+        (new PdoSequenceStore(fn () => 'not a pdo'))->next('invoice', 'all');
+    }
+
     public function test_custom_table_name(): void
     {
         $pdo = $this->connect();
