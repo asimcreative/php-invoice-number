@@ -1,8 +1,6 @@
 # PHP Invoice Number
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/asimcreative/php-invoice-number.svg?style=flat-square)](https://packagist.org/packages/asimcreative/php-invoice-number)
-[![Total Downloads](https://img.shields.io/packagist/dt/asimcreative/php-invoice-number.svg?style=flat-square)](https://packagist.org/packages/asimcreative/php-invoice-number)
-[![PHP Version](https://img.shields.io/packagist/php-v/asimcreative/php-invoice-number.svg?style=flat-square)](https://packagist.org/packages/asimcreative/php-invoice-number)
+[![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013%20(optional)-FF2D20.svg?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 
@@ -26,7 +24,7 @@ $generator->next($series); // INV-2027-00001
 
 - Formats with date tokens, fiscal year tokens, a padded sequence and your own tokens (`{PREFIX}`, `{BRANCH}`...).
 - Reset never, yearly, monthly, daily or per fiscal year with a configurable start month.
-- `SequenceStore` interface with a PDO implementation (MySQL/MariaDB, PostgreSQL, SQLite, SQL Server) and an in-memory store for tests.
+- `SequenceStore` interface with a PDO implementation (SQLite and MySQL are tested; MariaDB, PostgreSQL and SQL Server are written for but not tested, see [Which databases are tested](#which-databases-are-tested)) and an in-memory store for tests.
 - Gapless numbering when called inside your own database transaction.
 - No dependencies. Optional Laravel service provider, facade and migration that only load inside Laravel.
 
@@ -39,8 +37,11 @@ $generator->next($series); // INV-2027-00001
 ## Installation
 
 ```bash
-composer require asimcreative/php-invoice-number
+composer config repositories.php-invoice-number vcs https://github.com/asimcreative/php-invoice-number
+composer require asimcreative/php-invoice-number:^1.0
 ```
+
+Not on Packagist yet, so Composer installs it straight from GitHub.
 
 ## Format tokens
 
@@ -169,9 +170,14 @@ in one transaction. The `UPDATE` takes an exclusive row lock (InnoDB,
 PostgreSQL, SQL Server) or SQLite's database write lock, held until commit.
 A second request for the same series waits, then increments the committed
 value. The first number of a new period is inserted with
-`ON CONFLICT DO NOTHING` / `ON DUPLICATE KEY UPDATE` / `INSERT OR IGNORE`
-(or an insert that tolerates a unique violation on other drivers), so racing
-to create the row is safe too. Deadlocks, lock wait timeouts and SQLite busy
+`ON CONFLICT DO NOTHING` (PostgreSQL) / `INSERT OR IGNORE` (SQLite) (or an
+insert that tolerates a unique violation on other drivers), so racing to
+create the row is safe too. On MySQL/MariaDB the row is created or
+incremented with one `INSERT ... ON DUPLICATE KEY UPDATE last_number =
+last_number + 1` and the value is always read back with the `SELECT`; the
+affected-rows count is not trusted there, because `PDO::MYSQL_ATTR_FOUND_ROWS`
+changes its meaning (versions before 1.0.1 could hand out the first number
+of a period twice when that option was on). Deadlocks, lock wait timeouts and SQLite busy
 errors are retried up to `$maxAttempts` times when the store owns the
 transaction. The test suite starts four PHP processes that reserve 100
 numbers from one SQLite file and checks they are exactly 1 to 100.
@@ -300,7 +306,27 @@ composer test
 The suite includes token, fiscal year and reset boundary tests, a shared
 contract for both stores, PDO tests against SQLite files (lock contention,
 transaction joining, a four-process uniqueness check) and Laravel tests via
-Orchestra Testbench. To test the lowest supported versions (Laravel 12):
+Orchestra Testbench.
+
+### Which databases are tested
+
+- **SQLite**: the default suite runs against SQLite files, including the
+  four-process uniqueness check.
+- **MySQL**: `tests/Store/MySqlSequenceStoreTest.php` runs the store contract
+  and a two-connection race with `PDO::MYSQL_ATTR_FOUND_ROWS` against a real
+  server, but only when you point it at one (it is skipped otherwise). It
+  was run against MySQL 8.4 for 1.0.1. The MySQL statements are also
+  checked against an emulation of MySQL's affected-rows rules in the default
+  suite.
+
+  ```bash
+  INVOICE_NUMBER_MYSQL_DSN="mysql:host=127.0.0.1;dbname=invoice_test" \
+  INVOICE_NUMBER_MYSQL_USER=root INVOICE_NUMBER_MYSQL_PASSWORD=secret composer test
+  ```
+
+- **MariaDB, PostgreSQL, SQL Server**: the SQL is written for them but no
+  test has run against a real server. Test it on your setup before relying
+  on it. To test the lowest supported versions (Laravel 12):
 
 ```bash
 composer update --prefer-lowest

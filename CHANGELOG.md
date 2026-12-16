@@ -4,6 +4,20 @@ All notable changes to this package are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## 1.0.1 - 2026-12-16
+
+### Fixed
+
+- MySQL/MariaDB: the first number of a new period could be handed out twice when the PDO connection had `PDO::MYSQL_ATTR_FOUND_ROWS` enabled and two processes created the counter row at the same time. `INSERT ... ON DUPLICATE KEY UPDATE series = series` reports 1 affected row for an existing row with that option, so the store wrongly believed it had created the row. The MySQL path now creates or increments the row with one `INSERT ... ON DUPLICATE KEY UPDATE last_number = last_number + 1` and always reads the value back. Reproduced against MySQL 8.4 before the fix.
+
+### Added
+
+- Opt-in MySQL test (`tests/Store/MySqlSequenceStoreTest.php`, enabled with `INVOICE_NUMBER_MYSQL_DSN`) and a default-suite test against an emulation of MySQL's affected-rows rules.
+
+### Changed
+
+- README: install from GitHub through a Composer VCS repository (the package is not on Packagist yet), removed the Packagist badges, and stated which databases are tested (SQLite in the default suite, MySQL opt-in; MariaDB, PostgreSQL and SQL Server untested).
+
 ## 1.0.0 - 2026-12-16
 
 ### Added
