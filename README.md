@@ -1,8 +1,12 @@
-# PHP Invoice Number
+# PHP Invoice Number: race-safe sequential invoice numbers for PHP and Laravel
+
+PHP Invoice Number is a free, open-source PHP 8.2+ library (with optional Laravel 12 and 13 integration) that generates formatted invoice and order numbers like `INV-2026-00042` or `KHI/2026-27/118` without duplicates: it resets the counter yearly, monthly, daily or by fiscal year, and keeps counters in your database with row locking. It is built by [Muhammad Asim Saleem](https://www.asimsaleem.dev).
 
 [![CI](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml) [![Latest Version](https://img.shields.io/packagist/v/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number) [![Total Downloads](https://img.shields.io/packagist/dt/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number) [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net) [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013%20(optional)-FF2D20.svg?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 
-**Invoice and order numbers like `INV-2026-00042` or `KHI/2026-27/118`, without duplicates.**
+```bash
+composer require asimcreative/php-invoice-number
+```
 
 `"INV-" . ($lastId + 1)` works until two orders arrive in the same second, or the accountant asks for numbering that restarts every fiscal year. This package generates formatted numbers from a pattern, resets the counter yearly, monthly, daily or by fiscal year (Pakistan's July to June by default), and keeps the counters in your database with row locking so concurrent requests never get the same number.
 
@@ -14,6 +18,8 @@ $generator->next($series); // INV-2026-00002
 // ... on 1 January
 $generator->next($series); // INV-2027-00001
 ```
+
+## Features
 
 - Formats with date tokens, fiscal year tokens, a padded sequence and your own tokens (`{PREFIX}`, `{BRANCH}`...).
 - Reset never, yearly, monthly, daily or per fiscal year with a configurable start month.
@@ -246,6 +252,32 @@ Exceptions implement `Exception\InvoiceNumberException`: `InvalidFormatException
 - Context values are inserted verbatim. Escape the final number when you put it into HTML, and validate user-supplied prefixes if they come from a form.
 - `peek()` is a preview only. Another request can take that number first, so never print a peeked number on a document.
 - A missing context value throws before the counter is incremented, so a typo does not burn a number.
+
+## FAQ
+
+### Is PHP Invoice Number free?
+
+Yes. It is open source under the MIT License and installs from Packagist with `composer require asimcreative/php-invoice-number`. It has no dependencies; the Laravel service provider, facade and migration only load inside Laravel.
+
+### Which PHP and Laravel versions are supported?
+
+PHP 8.2 or newer with `ext-pdo`, and Laravel 12 or 13 for the optional integration. CI runs the tests on PHP 8.2, 8.3 and 8.4 with Laravel 12, on PHP 8.3 and 8.4 with Laravel 13, once with the lowest allowed dependency versions, and against a real MySQL 8.4 server.
+
+### Can two requests get the same invoice number?
+
+Not with the PDO store. Counters live in a database table and are incremented with row locking, so concurrent requests never get the same number. The test suite includes a four-process uniqueness check on SQLite and a two-connection race on MySQL.
+
+### Does it support Pakistan's July to June fiscal year?
+
+Yes. Fiscal year tokens such as `{FY}` (`2026-27`) follow Pakistan's July to June year by default, and the counter can reset at the start of each fiscal year. Pass another start month for an April to March or October year.
+
+### Are the numbers gapless?
+
+They are when you call the generator inside your own database transaction on the same PDO connection (in Laravel, inside `DB::transaction()`): if you roll back, the counter rolls back too. Called outside a transaction, numbers are still unique, but if saving the invoice fails afterwards, that number is skipped.
+
+### Which databases are supported?
+
+SQLite and MySQL are tested. The SQL is also written for MariaDB, PostgreSQL and SQL Server, but no test has run against a real server for those yet, so test it on your setup first.
 
 ## Testing
 
