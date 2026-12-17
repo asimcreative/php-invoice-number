@@ -1,20 +1,14 @@
-# PHP Invoice Number
+# PHP Invoice Number: race-safe sequential invoice numbers for PHP and Laravel
 
-[![CI](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml)
-[![Latest Version](https://img.shields.io/packagist/v/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number)
-[![Total Downloads](https://img.shields.io/packagist/dt/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number)
-[![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
-[![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013%20(optional)-FF2D20.svg?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
+PHP Invoice Number is a free, open-source PHP 8.2+ library (with optional Laravel 12 and 13 integration) that generates formatted invoice and order numbers like `INV-2026-00042` or `KHI/2026-27/118` without duplicates: it resets the counter yearly, monthly, daily or by fiscal year, and keeps counters in your database with row locking. It is built by [Muhammad Asim Saleem](https://www.asimsaleem.dev).
 
-**Invoice and order numbers like `INV-2026-00042` or `KHI/2026-27/118`, without duplicates.**
+[![CI](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml) [![Latest Version](https://img.shields.io/packagist/v/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number) [![Total Downloads](https://img.shields.io/packagist/dt/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number) [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net) [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013%20(optional)-FF2D20.svg?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 
-`"INV-" . ($lastId + 1)` works until two orders arrive in the same second, or
-the accountant asks for numbering that restarts every fiscal year. This
-package generates formatted numbers from a pattern, resets the counter
-yearly, monthly, daily or by fiscal year (Pakistan's July to June by default),
-and keeps the counters in your database with row locking so concurrent
-requests never get the same number.
+```bash
+composer require asimcreative/php-invoice-number
+```
+
+`"INV-" . ($lastId + 1)` works until two orders arrive in the same second, or the accountant asks for numbering that restarts every fiscal year. This package generates formatted numbers from a pattern, resets the counter yearly, monthly, daily or by fiscal year (Pakistan's July to June by default), and keeps the counters in your database with row locking so concurrent requests never get the same number.
 
 ```php
 $series = new NumberSeries('invoice', 'INV-{YYYY}-{SEQ:5}', ResetPolicy::Yearly);
@@ -24,6 +18,8 @@ $generator->next($series); // INV-2026-00002
 // ... on 1 January
 $generator->next($series); // INV-2027-00001
 ```
+
+## Features
 
 - Formats with date tokens, fiscal year tokens, a padded sequence and your own tokens (`{PREFIX}`, `{BRANCH}`...).
 - Reset never, yearly, monthly, daily or per fiscal year with a configurable start month.
@@ -62,14 +58,11 @@ composer require asimcreative/php-invoice-number
 | `{SEQ:5}` | `00042` | padded to 1-20 digits; longer numbers are never truncated |
 | `{ANYTHING}` | | any other upper-case token comes from the context array or series defaults |
 
-Context values are inserted as-is in a single pass, so a value such as
-`{YYYY}` is never expanded a second time. Lower-case text in braces is left
-untouched.
+Context values are inserted as-is in a single pass, so a value such as `{YYYY}` is never expanded a second time. Lower-case text in braces is left untouched.
 
 ### Pakistan fiscal year
 
-Pakistan's fiscal year runs from 1 July to 30 June. With the default start
-month of 7:
+Pakistan's fiscal year runs from 1 July to 30 June. With the default start month of 7:
 
 | Document date | `{FY}` | `{FY:short}` |
 | --- | --- | --- |
@@ -134,13 +127,9 @@ $numbers->next('order');   // ORD-2612-0001
 | `ResetPolicy::Monthly` | first of the month | `M2026-12` |
 | `ResetPolicy::Daily` | midnight | `D2026-12-16` |
 
-The store keeps one counter per series name and period key. A new period
-simply starts a new row; old rows stay as history. Choose the reset policy to
-match the format: a `Yearly` reset with a format that has no year token
-produces duplicate-looking numbers in different years.
+The store keeps one counter per series name and period key. A new period simply starts a new row; old rows stay as history. Choose the reset policy to match the format: a `Yearly` reset with a format that has no year token produces duplicate-looking numbers in different years.
 
-Dates are converted to the series timezone before the period is chosen, so
-an order placed at 20:00 UTC on 31 December counts as 1 January in Karachi.
+Dates are converted to the series timezone before the period is chosen, so an order placed at 20:00 UTC on 31 December counts as 1 January in Karachi.
 
 ## Stores
 
@@ -166,31 +155,12 @@ UPDATE invoice_sequences SET last_number = last_number + 1 WHERE series = ? AND 
 SELECT last_number FROM invoice_sequences WHERE series = ? AND period = ?
 ```
 
-in one transaction. The `UPDATE` takes an exclusive row lock (InnoDB,
-PostgreSQL, SQL Server) or SQLite's database write lock, held until commit.
-A second request for the same series waits, then increments the committed
-value. The first number of a new period is inserted with
-`ON CONFLICT DO NOTHING` (PostgreSQL) / `INSERT OR IGNORE` (SQLite) (or an
-insert that tolerates a unique violation on other drivers), so racing to
-create the row is safe too. On MySQL/MariaDB the row is created or
-incremented with one `INSERT ... ON DUPLICATE KEY UPDATE last_number =
-last_number + 1` and the value is always read back with the `SELECT`; the
-affected-rows count is not trusted there, because `PDO::MYSQL_ATTR_FOUND_ROWS`
-changes its meaning (versions before 1.0.1 could hand out the first number
-of a period twice when that option was on). Deadlocks, lock wait timeouts and SQLite busy
-errors are retried up to `$maxAttempts` times when the store owns the
-transaction. The test suite starts four PHP processes that reserve 100
-numbers from one SQLite file and checks they are exactly 1 to 100.
+in one transaction. The `UPDATE` takes an exclusive row lock (InnoDB, PostgreSQL, SQL Server) or SQLite's database write lock, held until commit. A second request for the same series waits, then increments the committed value. The first number of a new period is inserted with `ON CONFLICT DO NOTHING` (PostgreSQL) / `INSERT OR IGNORE` (SQLite) (or an insert that tolerates a unique violation on other drivers), so racing to create the row is safe too. On MySQL/MariaDB the row is created or incremented with one `INSERT ... ON DUPLICATE KEY UPDATE last_number = last_number + 1` and the value is always read back with the `SELECT`; the affected-rows count is not trusted there, because `PDO::MYSQL_ATTR_FOUND_ROWS` changes its meaning (versions before 1.0.1 could hand out the first number of a period twice when that option was on). Deadlocks, lock wait timeouts and SQLite busy errors are retried up to `$maxAttempts` times when the store owns the transaction. The test suite starts four PHP processes that reserve 100 numbers from one SQLite file and checks they are exactly 1 to 100.
 
 **Gaps vs. gapless.**
 
-- Called outside a transaction, the store commits its own short transaction.
-  Numbers are unique, but if saving the invoice fails afterwards, that number
-  is skipped.
-- Called inside your transaction on the same PDO connection, the store joins
-  it and does not commit. If you roll back, the counter rolls back too, so
-  numbering stays gapless (often a legal requirement for tax invoices). The
-  row stays locked until you commit, so keep that transaction short.
+- Called outside a transaction, the store commits its own short transaction. Numbers are unique, but if saving the invoice fails afterwards, that number is skipped.
+- Called inside your transaction on the same PDO connection, the store joins it and does not commit. If you roll back, the counter rolls back too, so numbering stays gapless (often a legal requirement for tax invoices). The row stays locked until you commit, so keep that transaction short.
 
 ```php
 $pdo->beginTransaction();
@@ -199,8 +169,7 @@ $insert->execute([$number, $total]);
 $pdo->commit();   // or rollBack(): the number is released again
 ```
 
-Passing a closure instead of a PDO instance defers connecting until the first
-call and picks up reconnects in long-running workers.
+Passing a closure instead of a PDO instance defers connecting until the first call and picks up reconnects in long-running workers.
 
 ### `InMemorySequenceStore`
 
@@ -223,9 +192,7 @@ For example, a Redis store can use `INCR` on a key built from series and period.
 
 ## Laravel integration
 
-Inside a Laravel 12 or 13 app the service provider and the `InvoiceNumber`
-facade are auto-discovered. Nothing in the core namespace touches Laravel;
-the integration lives in `AsimCreative\InvoiceNumber\Laravel`.
+Inside a Laravel 12 or 13 app the service provider and the `InvoiceNumber` facade are auto-discovered. Nothing in the core namespace touches Laravel; the integration lives in `AsimCreative\InvoiceNumber\Laravel`.
 
 ```bash
 php artisan migrate                                   # creates invoice_sequences
@@ -261,9 +228,7 @@ $invoice = DB::transaction(function () use ($order) {
 });
 ```
 
-Because the store uses the PDO of the configured connection, calling it in
-`DB::transaction()` gives gapless numbers. You can also inject
-`AsimCreative\InvoiceNumber\InvoiceNumbers` or `InvoiceNumberGenerator`.
+Because the store uses the PDO of the configured connection, calling it in `DB::transaction()` gives gapless numbers. You can also inject `AsimCreative\InvoiceNumber\InvoiceNumbers` or `InvoiceNumberGenerator`.
 
 ## API
 
@@ -278,23 +243,41 @@ Because the store uses the PDO of the configured connection, calling it in
 | `Store\PdoSequenceStore` | `next()`, `current()`, `reset()`, `createTable()`, `createTableSql(driver, table)` |
 | `Store\InMemorySequenceStore` | `next()`, `current()`, `reset()`, `all()` |
 
-Exceptions implement `Exception\InvoiceNumberException`:
-`InvalidFormatException` (bad format, unknown variant, missing context value)
-and `SequenceStoreException` (database failures).
+Exceptions implement `Exception\InvoiceNumberException`: `InvalidFormatException` (bad format, unknown variant, missing context value) and `SequenceStoreException` (database failures).
 
 ## Security notes
 
-- Invoice numbers are predictable by design. Never use them as the only
-  check for access to an invoice page or PDF; authorise by owner as well.
-- The table name is validated against `[A-Za-z_][A-Za-z0-9_]*` (optionally
-  `schema.table`) because it is interpolated into SQL; all values are bound
-  parameters.
-- Context values are inserted verbatim. Escape the final number when you put
-  it into HTML, and validate user-supplied prefixes if they come from a form.
-- `peek()` is a preview only. Another request can take that number first, so
-  never print a peeked number on a document.
-- A missing context value throws before the counter is incremented, so a typo
-  does not burn a number.
+- Invoice numbers are predictable by design. Never use them as the only check for access to an invoice page or PDF; authorise by owner as well.
+- The table name is validated against `[A-Za-z_][A-Za-z0-9_]*` (optionally `schema.table`) because it is interpolated into SQL; all values are bound parameters.
+- Context values are inserted verbatim. Escape the final number when you put it into HTML, and validate user-supplied prefixes if they come from a form.
+- `peek()` is a preview only. Another request can take that number first, so never print a peeked number on a document.
+- A missing context value throws before the counter is incremented, so a typo does not burn a number.
+
+## FAQ
+
+### Is PHP Invoice Number free?
+
+Yes. It is open source under the MIT License and installs from Packagist with `composer require asimcreative/php-invoice-number`. It has no dependencies; the Laravel service provider, facade and migration only load inside Laravel.
+
+### Which PHP and Laravel versions are supported?
+
+PHP 8.2 or newer with `ext-pdo`, and Laravel 12 or 13 for the optional integration. CI runs the tests on PHP 8.2, 8.3 and 8.4 with Laravel 12, on PHP 8.3 and 8.4 with Laravel 13, once with the lowest allowed dependency versions, and against a real MySQL 8.4 server.
+
+### Can two requests get the same invoice number?
+
+Not with the PDO store. Counters live in a database table and are incremented with row locking, so concurrent requests never get the same number. The test suite includes a four-process uniqueness check on SQLite and a two-connection race on MySQL.
+
+### Does it support Pakistan's July to June fiscal year?
+
+Yes. Fiscal year tokens such as `{FY}` (`2026-27`) follow Pakistan's July to June year by default, and the counter can reset at the start of each fiscal year. Pass another start month for an April to March or October year.
+
+### Are the numbers gapless?
+
+They are when you call the generator inside your own database transaction on the same PDO connection (in Laravel, inside `DB::transaction()`): if you roll back, the counter rolls back too. Called outside a transaction, numbers are still unique, but if saving the invoice fails afterwards, that number is skipped.
+
+### Which databases are supported?
+
+SQLite and MySQL are tested. The SQL is also written for MariaDB, PostgreSQL and SQL Server, but no test has run against a real server for those yet, so test it on your setup first.
 
 ## Testing
 
@@ -303,30 +286,19 @@ composer install
 composer test
 ```
 
-The suite includes token, fiscal year and reset boundary tests, a shared
-contract for both stores, PDO tests against SQLite files (lock contention,
-transaction joining, a four-process uniqueness check) and Laravel tests via
-Orchestra Testbench.
+The suite includes token, fiscal year and reset boundary tests, a shared contract for both stores, PDO tests against SQLite files (lock contention, transaction joining, a four-process uniqueness check) and Laravel tests via Orchestra Testbench.
 
 ### Which databases are tested
 
-- **SQLite**: the default suite runs against SQLite files, including the
-  four-process uniqueness check.
-- **MySQL**: `tests/Store/MySqlSequenceStoreTest.php` runs the store contract
-  and a two-connection race with `PDO::MYSQL_ATTR_FOUND_ROWS` against a real
-  server, but only when you point it at one (it is skipped otherwise). CI
-  runs it against MySQL 8.4 on every push. The MySQL statements are also
-  checked against an emulation of MySQL's affected-rows rules in the default
-  suite.
+- **SQLite**: the default suite runs against SQLite files, including the four-process uniqueness check.
+- **MySQL**: `tests/Store/MySqlSequenceStoreTest.php` runs the store contract and a two-connection race with `PDO::MYSQL_ATTR_FOUND_ROWS` against a real server, but only when you point it at one (it is skipped otherwise). CI runs it against MySQL 8.4 on every push. The MySQL statements are also checked against an emulation of MySQL's affected-rows rules in the default suite.
 
   ```bash
   INVOICE_NUMBER_MYSQL_DSN="mysql:host=127.0.0.1;dbname=invoice_test" \
   INVOICE_NUMBER_MYSQL_USER=root INVOICE_NUMBER_MYSQL_PASSWORD=secret composer test
   ```
 
-- **MariaDB, PostgreSQL, SQL Server**: the SQL is written for them but no
-  test has run against a real server. Test it on your setup before relying
-  on it. To test the lowest supported versions (Laravel 12):
+- **MariaDB, PostgreSQL, SQL Server**: the SQL is written for them but no test has run against a real server. Test it on your setup before relying on it. To test the lowest supported versions (Laravel 12):
 
 ```bash
 composer update --prefer-lowest
