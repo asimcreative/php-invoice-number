@@ -1,5 +1,8 @@
 # PHP Invoice Number
 
+[![CI](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml/badge.svg)](https://github.com/asimcreative/php-invoice-number/actions/workflows/ci.yml)
+[![Latest Version](https://img.shields.io/packagist/v/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number)
+[![Total Downloads](https://img.shields.io/packagist/dt/asimcreative/php-invoice-number.svg)](https://packagist.org/packages/asimcreative/php-invoice-number)
 [![PHP 8.2+](https://img.shields.io/badge/PHP-8.2%2B-777BB4.svg?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013%20(optional)-FF2D20.svg?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
@@ -37,11 +40,8 @@ $generator->next($series); // INV-2027-00001
 ## Installation
 
 ```bash
-composer config repositories.php-invoice-number vcs https://github.com/asimcreative/php-invoice-number
-composer require asimcreative/php-invoice-number:^1.0
+composer require asimcreative/php-invoice-number
 ```
-
-Not on Packagist yet, so Composer installs it straight from GitHub.
 
 ## Format tokens
 
@@ -314,8 +314,8 @@ Orchestra Testbench.
   four-process uniqueness check.
 - **MySQL**: `tests/Store/MySqlSequenceStoreTest.php` runs the store contract
   and a two-connection race with `PDO::MYSQL_ATTR_FOUND_ROWS` against a real
-  server, but only when you point it at one (it is skipped otherwise). It
-  was run against MySQL 8.4 for 1.0.1. The MySQL statements are also
+  server, but only when you point it at one (it is skipped otherwise). CI
+  runs it against MySQL 8.4 on every push. The MySQL statements are also
   checked against an emulation of MySQL's affected-rows rules in the default
   suite.
 
