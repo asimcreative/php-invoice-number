@@ -126,6 +126,8 @@ final class FormatterTest extends TestCase
         yield 'padding too large' => ['{SEQ:21}'];
         yield 'non numeric padding' => ['{SEQ:abc}'];
         yield 'unknown fiscal variant' => ['{FY:weird}-{SEQ}'];
+        yield 'argument on a date token' => ['{YYYY:2}-{SEQ}'];
+        yield 'argument on a context token' => ['{PREFIX:x}-{SEQ}'];
     }
 
     #[DataProvider('invalidFormats')]
