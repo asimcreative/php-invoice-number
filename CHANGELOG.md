@@ -2,6 +2,12 @@
 
 All notable changes to this package are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- A format that gives an argument to a token that does not take one, such as `{YYYY:2}` or `{PREFIX:x}`, is now rejected with an `InvalidFormatException`. Before, the argument was silently ignored. Only `{SEQ:n}` and `{FY:variant}` take arguments.
+
 ## 1.0.1 - 2026-12-16
 
 ### Fixed

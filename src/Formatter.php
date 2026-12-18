@@ -62,6 +62,10 @@ final class Formatter
             if ($name === 'FY' && $argument !== '' && ! in_array($argument, ['short', 'long', 'start', 'end'], true)) {
                 throw new InvalidFormatException("Unknown fiscal year variant [{FY:{$argument}}].");
             }
+
+            if ($argument !== '' && $name !== 'SEQ' && $name !== 'FY') {
+                throw new InvalidFormatException("The {{$name}} token does not take an argument, [{{$name}:{$argument}}] given.");
+            }
         }
 
         if ($sequenceTokens === 0) {
