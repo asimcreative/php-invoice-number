@@ -8,6 +8,7 @@ All notable changes to this package are documented in this file. The format foll
 
 - A format that gives an argument to a token that does not take one, such as `{YYYY:2}` or `{PREFIX:x}`, is now rejected with an `InvalidFormatException`. Before, the argument was silently ignored. Only `{SEQ:n}` and `{FY:variant}` take arguments.
 - `PdoSequenceStore` with a closure that opens a new connection on every call (`fn () => new PDO(...)`) ran the transaction, the increment and the read on different connections, so two processes could receive the same number. The closure is now called once per operation and everything runs on that connection. A PDO instance, a closure that returns a shared connection and the Laravel integration were not affected.
+- Laravel: on a connection with a table prefix (`'prefix' => 'app_'`) the migration created `app_invoice_sequences`, but the store looked for `invoice_sequences` and failed. The store now adds the connection's prefix too. If you worked around this by writing the prefix into `invoice-number.table`, remove it there.
 
 ## 1.0.1 - 2026-12-16
 

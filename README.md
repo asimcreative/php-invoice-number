@@ -228,7 +228,7 @@ $invoice = DB::transaction(function () use ($order) {
 });
 ```
 
-Because the store uses the PDO of the configured connection, calling it in `DB::transaction()` gives gapless numbers. You can also inject `AsimCreative\InvoiceNumber\InvoiceNumbers` or `InvoiceNumberGenerator`.
+The connection's table prefix is added to `table`, as in the migration, so leave it out of the config. Because the store uses the PDO of the configured connection, calling it in `DB::transaction()` gives gapless numbers. You can also inject `AsimCreative\InvoiceNumber\InvoiceNumbers` or `InvoiceNumberGenerator`.
 
 ## API
 
