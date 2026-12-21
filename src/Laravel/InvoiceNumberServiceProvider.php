@@ -33,7 +33,12 @@ final class InvoiceNumberServiceProvider extends ServiceProvider
             // Octane) are picked up and DB::transaction() is joined.
             return new PdoSequenceStore(
                 static fn () => $db->connection($connection)->getPdo(),
-                (string) $config->get('invoice-number.table', 'invoice_sequences'),
+                // The migration goes through the schema builder, which adds the
+                // connection's table prefix; the store writes its own SQL.
+                self::prefixed(
+                    $db->connection($connection)->getTablePrefix(),
+                    (string) $config->get('invoice-number.table', 'invoice_sequences'),
+                ),
             );
         });
 
@@ -52,6 +57,18 @@ final class InvoiceNumberServiceProvider extends ServiceProvider
             InvoiceNumberGenerator::class,
             static fn (Application $app): InvoiceNumberGenerator => $app->make(InvoiceNumbers::class)->generator(),
         );
+    }
+
+    /**
+     * Adds the prefix to the table name, after the schema in "schema.table".
+     */
+    private static function prefixed(string $prefix, string $table): string
+    {
+        $dot = strrpos($table, '.');
+
+        return $dot === false
+            ? $prefix.$table
+            : substr($table, 0, $dot + 1).$prefix.substr($table, $dot + 1);
     }
 
     public function boot(): void
