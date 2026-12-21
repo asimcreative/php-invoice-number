@@ -169,7 +169,7 @@ $insert->execute([$number, $total]);
 $pdo->commit();   // or rollBack(): the number is released again
 ```
 
-Passing a closure instead of a PDO instance defers connecting until the first call and picks up reconnects in long-running workers.
+Passing a closure instead of a PDO instance defers connecting until the first call and picks up reconnects in long-running workers. The closure is called once per operation, so `next()` always runs on one connection. For gapless numbers it must return the connection your own transaction runs on.
 
 ### `InMemorySequenceStore`
 
