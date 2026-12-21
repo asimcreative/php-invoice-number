@@ -184,6 +184,23 @@ final class PdoSequenceStoreTest extends SequenceStoreTestCase
         $this->assertGreaterThan(0, $calls);
     }
 
+    public function test_a_resolver_that_opens_a_new_connection_each_time_keeps_next_on_one_connection(): void
+    {
+        $calls = 0;
+        $store = new PdoSequenceStore(function () use (&$calls): PDO {
+            $calls++;
+
+            return $this->connect();
+        });
+
+        $this->assertSame(1, $store->next('invoice', 'all'));
+        $this->assertSame(2, $store->next('invoice', 'all'));
+
+        // The transaction, the UPDATE and the SELECT must share a connection:
+        // on separate ones two callers could read the same number.
+        $this->assertSame(2, $calls);
+    }
+
     public function test_resolver_must_return_a_pdo_instance(): void
     {
         $this->expectException(SequenceStoreException::class);

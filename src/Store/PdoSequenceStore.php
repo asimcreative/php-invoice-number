@@ -65,7 +65,9 @@ final class PdoSequenceStore implements SequenceStore
 
     /**
      * @param  PDO|Closure(): PDO  $connection  A PDO instance, or a closure returning one. A closure
-     *                                          is called on every operation, so reconnects are picked up.
+     *                                          is called once per operation, so reconnects are picked up
+     *                                          and one operation never spans two connections. Return the
+     *                                          connection your transaction runs on to get gapless numbers.
      */
     public function __construct(
         private readonly PDO|Closure $connection,
@@ -86,13 +88,13 @@ final class PdoSequenceStore implements SequenceStore
         $pdo = $this->pdo();
 
         if ($pdo->inTransaction()) {
-            return $this->wrap(fn (): int => $this->increment($series, $period, $start));
+            return $this->wrap(fn (): int => $this->increment($pdo, $series, $period, $start));
         }
 
         for ($attempt = 1; ; $attempt++) {
             try {
                 $pdo->beginTransaction();
-                $value = $this->increment($series, $period, $start);
+                $value = $this->increment($pdo, $series, $period, $start);
                 $pdo->commit();
 
                 return $value;
@@ -105,7 +107,7 @@ final class PdoSequenceStore implements SequenceStore
                     throw $e;
                 }
 
-                if ($attempt < $this->maxAttempts && $this->isRetryable($e)) {
+                if ($attempt < $this->maxAttempts && $this->isRetryable($pdo, $e)) {
                     usleep(random_int(5_000, 25_000) * $attempt);
 
                     continue;
@@ -124,6 +126,7 @@ final class PdoSequenceStore implements SequenceStore
     {
         return $this->wrap(function () use ($series, $period): ?int {
             $value = $this->execute(
+                $this->pdo(),
                 "SELECT last_number FROM {$this->table} WHERE series = ? AND period = ?",
                 [$series, $period],
             )->fetchColumn();
@@ -135,6 +138,7 @@ final class PdoSequenceStore implements SequenceStore
     public function reset(string $series, string $period): void
     {
         $this->wrap(fn () => $this->execute(
+            $this->pdo(),
             "DELETE FROM {$this->table} WHERE series = ? AND period = ?",
             [$series, $period],
         ));
@@ -146,7 +150,10 @@ final class PdoSequenceStore implements SequenceStore
      */
     public function createTable(): void
     {
-        $this->wrap(fn () => $this->pdo()->exec(self::createTableSql($this->driver(), $this->table)));
+        $this->wrap(function (): void {
+            $pdo = $this->pdo();
+            $pdo->exec(self::createTableSql($this->driver($pdo), $this->table));
+        });
     }
 
     /**
@@ -186,40 +193,44 @@ final class PdoSequenceStore implements SequenceStore
         };
     }
 
-    private function increment(string $series, string $period, int $start): int
+    private function increment(PDO $pdo, string $series, string $period, int $start): int
     {
         $now = $this->now();
 
         $updated = $this->execute(
+            $pdo,
             "UPDATE {$this->table} SET last_number = last_number + 1, updated_at = ? WHERE series = ? AND period = ?",
             [$now, $series, $period],
         )->rowCount();
 
-        if ($updated === 0 && $this->driver() === 'mysql') {
+        if ($updated === 0 && $this->driver($pdo) === 'mysql') {
             // One statement that creates the row or increments it, and the
             // value is read back below. The affected-rows count of
             // ON DUPLICATE KEY UPDATE is not used: with
             // PDO::MYSQL_ATTR_FOUND_ROWS enabled it reports 1 for an existing
             // row as well, which would hand out $start twice.
             $this->execute(
+                $pdo,
                 "INSERT INTO {$this->table} (series, period, last_number, updated_at) VALUES (?, ?, ?, ?)
                     ON DUPLICATE KEY UPDATE last_number = last_number + 1, updated_at = ?",
                 [$series, $period, $start, $now, $now],
             );
         } elseif ($updated === 0) {
-            if ($this->insertIfMissing($series, $period, $start, $now)) {
+            if ($this->insertIfMissing($pdo, $series, $period, $start, $now)) {
                 return $start;
             }
 
             // Another transaction created the row between our UPDATE and
             // INSERT; it is committed now, so increment it.
             $this->execute(
+                $pdo,
                 "UPDATE {$this->table} SET last_number = last_number + 1, updated_at = ? WHERE series = ? AND period = ?",
                 [$now, $series, $period],
             );
         }
 
         $value = $this->execute(
+            $pdo,
             "SELECT last_number FROM {$this->table} WHERE series = ? AND period = ?",
             [$series, $period],
         )->fetchColumn();
@@ -234,23 +245,23 @@ final class PdoSequenceStore implements SequenceStore
     /**
      * @return bool True when this call created the row.
      */
-    private function insertIfMissing(string $series, string $period, int $start, string $now): bool
+    private function insertIfMissing(PDO $pdo, string $series, string $period, int $start, string $now): bool
     {
         $columns = "{$this->table} (series, period, last_number, updated_at) VALUES (?, ?, ?, ?)";
         $params = [$series, $period, $start, $now];
 
-        $sql = match ($this->driver()) {
+        $sql = match ($this->driver($pdo)) {
             'pgsql' => "INSERT INTO {$columns} ON CONFLICT (series, period) DO NOTHING",
             'sqlite' => "INSERT OR IGNORE INTO {$columns}",
             default => null,
         };
 
         if ($sql !== null) {
-            return $this->execute($sql, $params)->rowCount() === 1;
+            return $this->execute($pdo, $sql, $params)->rowCount() === 1;
         }
 
         try {
-            $this->execute("INSERT INTO {$columns}", $params);
+            $this->execute($pdo, "INSERT INTO {$columns}", $params);
 
             return true;
         } catch (PDOException $e) {
@@ -265,12 +276,12 @@ final class PdoSequenceStore implements SequenceStore
     /**
      * @param  list<scalar|null>  $params
      */
-    private function execute(string $sql, array $params): PDOStatement
+    private function execute(PDO $pdo, string $sql, array $params): PDOStatement
     {
-        $statement = $this->pdo()->prepare($sql);
+        $statement = $pdo->prepare($sql);
 
         if ($statement === false || $statement->execute($params) === false) {
-            $info = $statement === false ? $this->pdo()->errorInfo() : $statement->errorInfo();
+            $info = $statement === false ? $pdo->errorInfo() : $statement->errorInfo();
             $exception = new PDOException((string) ($info[2] ?? 'Query failed.'));
             $exception->errorInfo = $info;
 
@@ -295,13 +306,13 @@ final class PdoSequenceStore implements SequenceStore
         }
     }
 
-    private function isRetryable(PDOException $e): bool
+    private function isRetryable(PDO $pdo, PDOException $e): bool
     {
         $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
         $driverCode = (int) ($e->errorInfo[1] ?? 0);
 
         return in_array($sqlState, self::RETRYABLE_SQLSTATES, true)
-            || in_array($driverCode, self::RETRYABLE_DRIVER_CODES[$this->driver()] ?? [], true);
+            || in_array($driverCode, self::RETRYABLE_DRIVER_CODES[$this->driver($pdo)] ?? [], true);
     }
 
     private function pdo(): PDO
@@ -319,9 +330,9 @@ final class PdoSequenceStore implements SequenceStore
         return $pdo;
     }
 
-    private function driver(): string
+    private function driver(PDO $pdo): string
     {
-        return $this->driver ??= (string) $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
+        return $this->driver ??= (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     }
 
     private function now(): string
